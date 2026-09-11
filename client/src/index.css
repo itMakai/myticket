@@ -1,0 +1,125 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply text-ink bg-cream;
+    background-image: radial-gradient(#d8d3c8 0.7px, transparent 0.7px);
+    background-size: 18px 18px;
+  }
+  ::selection {
+    @apply bg-coral-200 text-ink;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-coral-500 ring-offset-2 ring-offset-cream;
+  }
+  * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Premium scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-cream;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink/20 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink/40;
+  }
+}
+
+@layer components {
+  .display-font {
+    font-family: 'Space Grotesk', 'DM Sans', sans-serif;
+  }
+  .eyebrow {
+    @apply text-xs font-bold uppercase tracking-[0.18em];
+  }
+
+  /* Glass card utility */
+  .glass-card {
+    @apply bg-white/80 backdrop-blur-md border border-white/20 shadow-card;
+  }
+  .glass-dark {
+    @apply bg-ink/80 backdrop-blur-md border border-white/10;
+  }
+
+  /* Gradient text utility */
+  .gradient-text {
+    @apply bg-gradient-to-r from-coral-500 to-coral-400 bg-clip-text text-transparent;
+  }
+  .gradient-text-warm {
+    @apply bg-gradient-to-r from-coral-400 via-orange-400 to-yellow-400 bg-clip-text text-transparent;
+  }
+
+  /* Glow button effect */
+  .btn-glow {
+    @apply shadow-glow-coral hover:shadow-[0_0_28px_rgba(237,96,73,0.5)] transition-shadow duration-300;
+  }
+  .btn-glow-mint {
+    @apply shadow-glow-mint hover:shadow-[0_0_28px_rgba(58,191,153,0.5)] transition-shadow duration-300;
+  }
+
+  /* Staggered animation helpers */
+  .stagger-1 { animation-delay: 0.05s; }
+  .stagger-2 { animation-delay: 0.10s; }
+  .stagger-3 { animation-delay: 0.15s; }
+  .stagger-4 { animation-delay: 0.20s; }
+  .stagger-5 { animation-delay: 0.25s; }
+  .stagger-6 { animation-delay: 0.30s; }
+
+  /* Ticket perforation effect */
+  .ticket-perforation {
+    background-image: radial-gradient(circle at 0 50%, transparent 12px, #f7f4ee 12px),
+                      radial-gradient(circle at 100% 50%, transparent 12px, #f7f4ee 12px);
+    background-size: 20px 24px;
+    background-position: -10px center, calc(100% + 10px) center;
+    background-repeat: repeat-y;
+  }
+  
+  /* Animated gradient border */
+  .gradient-border {
+    background: linear-gradient(white, white) padding-box,
+                linear-gradient(135deg, #ed6049, #3abf99) border-box;
+    border: 2px solid transparent;
+  }
+  
+  /* Shimmer loading effect */
+  .shimmer-bg {
+    background: linear-gradient(
+      90deg,
+      rgba(23, 33, 43, 0.05) 0%,
+      rgba(23, 33, 43, 0.08) 50%,
+      rgba(23, 33, 43, 0.05) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
+  }
+
+  /* Page transition wrapper */
+  .page-enter {
+    @apply animate-fade-in-up;
+  }
+}
+
+@layer utilities {
+  /* Hide scrollbar but allow scroll */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}

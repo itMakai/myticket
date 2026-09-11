@@ -1,0 +1,707 @@
+================================================================================
+  MyTicket — Event Ticketing & RSVP Platform
+  IMPLEMENTATION PLAN
+================================================================================
+
+A full-stack ticket booking site where event organizers can create and manage
+events, attendees can browse events, purchase tickets (via M-Pesa or card),
+and RSVP. An admin oversees the entire platform. Built with React (frontend)
+and Node.js/Express (backend), backed by PostgreSQL, fully Dockerized.
+
+
+================================================================================
+  ARCHITECTURE OVERVIEW
+================================================================================
+
+  +-------------------------------------------------------------------+
+  |                       Docker Compose                               |
+  |                                                                    |
+  |  +---------------------+     +-------------------------------+     |
+  |  | client              |     | server                        |     |
+  |  | (React + Vite)      |     | (Node.js + Express)           |     |
+  |  |                     |     |                               |     |
+  |  | Pages & Components  |     | REST API Routes               |     |
+  |  | Zustand Store       |     | Auth Middleware (JWT)          |     |
+  |  | Axios API Layer  ---|---->| Controllers                   |     |
+  |  |                     |     | Prisma ORM ----------+        |     |
+  |  +---------------------+     | M-Pesa Daraja Service|        |     |
+  |                              +----------+-----------+        |     |
+  |                                         |           |        |     |
+  |  +---------------------+     +----------v--+   +----v------+ |     |
+  |  | Redis (queue/cache) |     | PostgreSQL  |   | Safaricom | |     |
+  |  | Port 6379           |     | Port 5432   |   | Daraja API| |     |
+  |  +---------------------+     +-------------+   +-----------+ |     |
+  +-------------------------------------------------------------------+
+
+
+================================================================================
+  TECH STACK
+================================================================================
+
+  Layer             Technology                    Rationale
+  ---------------   ---------------------------   --------------------------------
+  Frontend          React 18 + Vite               Fast dev server, modern DX
+  Routing           React Router v6               Client-side routing
+  State             Zustand                       Lightweight, minimal boilerplate
+  Styling           Tailwind CSS                  Utility-first, rapid UI dev
+  HTTP Client       Axios                         Interceptors for auth tokens
+  Backend           Node.js + Express             Mature ecosystem, fast to develop
+  Database          PostgreSQL 16 + Prisma ORM    Relational integrity, ACID txns
+  Auth              JWT (access + refresh)         Stateless, scalable auth
+  Validation        Joi (backend), Zod (frontend) Schema validation on both sides
+  File Upload       Multer + local volume          Event images/banners
+  Payment           M-Pesa (Daraja) + Stripe      Mobile money + card fallback
+  Queue/Cache       Redis + BullMQ                Payment callbacks, rate limiting
+  Email             Nodemailer (dev: Ethereal)     Confirmations, notifications
+  Containerization  Docker + Docker Compose        All services containerized
+
+
+================================================================================
+  DOCKER ARCHITECTURE
+================================================================================
+
+  Docker Compose Services:
+
+  Service    Image                    Ports   Purpose
+  ---------  -----------------------  ------  ----------------------------------
+  client     Custom (Vite / Nginx)    3000    React frontend
+  server     Custom (Node.js 20)      5000    Express API server
+  db         postgres:16-alpine       5432    PostgreSQL database
+  redis      redis:7-alpine           6379    Payment queue, caching, rate limit
+
+  Volumes:
+    - pgdata     -> PostgreSQL persistent data
+    - redisdata  -> Redis persistent data
+    - uploads    -> Event banner images
+
+
+================================================================================
+  USER ROLES
+================================================================================
+
+  Role        Permissions
+  ----------  ----------------------------------------------------------------
+  attendee    Browse events, purchase tickets, RSVP, view own bookings
+
+  organizer   All attendee permissions + create/manage own events, view own
+              event analytics, manage attendees
+
+  admin       All permissions + manage all users, approve/reject/feature events,
+              view platform-wide analytics, manage categories, suspend users
+
+
+================================================================================
+  PAYMENT INTEGRATION — M-Pesa + Stripe
+================================================================================
+
+  --------------------
+  M-Pesa (Daraja API) — Primary Payment Method
+  --------------------
+
+  Flow:
+  1. Attendee selects tickets and chooses M-Pesa payment
+  2. Frontend sends POST /api/bookings (paymentMethod: "mpesa", phone: "2547...")
+  3. Backend validates stock, creates PENDING booking
+  4. Backend sends STK Push request to Safaricom Daraja API
+  5. Daraja pushes payment prompt to user's phone
+  6. Daraja returns CheckoutRequestID to backend
+  7. Backend returns booking with status: pending_payment to frontend
+  8. Frontend shows "Enter M-Pesa PIN on your phone" waiting screen
+  9. User enters PIN on their phone
+  10. M-Pesa processes payment
+  11. Daraja sends callback to POST /api/payments/mpesa/callback
+  12. Backend queues callback processing via Redis/BullMQ
+  13. Backend updates booking status, decrements stock
+  14. Frontend polls /api/payments/status/:bookingId and shows confirmation
+  15. User sees ticket + QR code
+
+  M-Pesa Configuration:
+    MPESA_CONSUMER_KEY        Daraja app consumer key
+    MPESA_CONSUMER_SECRET     Daraja app consumer secret
+    MPESA_BUSINESS_SHORTCODE  Paybill or Till number
+    MPESA_PASSKEY             Lipa Na M-Pesa passkey
+    MPESA_CALLBACK_URL        Public URL for Daraja callbacks
+    MPESA_ENV                 sandbox or production
+
+  --------------------
+  Stripe — Card Payment Fallback
+  --------------------
+
+    STRIPE_SECRET_KEY         Stripe API secret key
+    STRIPE_PUBLISHABLE_KEY    Stripe publishable key (frontend)
+    STRIPE_WEBHOOK_SECRET     Webhook signing secret
+
+  --------------------
+  Payment Service Architecture
+  --------------------
+
+    server/src/services/
+    +-- payment/
+        +-- paymentService.js       # Unified payment interface
+        +-- mpesa/
+        |   +-- daraja.js           # Daraja API client (auth, STK push)
+        |   +-- callback.js         # Process M-Pesa callbacks
+        |   +-- utils.js            # Generate password, timestamps
+        +-- stripe/
+            +-- stripe.js           # Stripe payment intents
+            +-- webhook.js          # Process Stripe webhooks
+
+  Payment Database Fields (Booking model):
+    paymentMethod      "mpesa" | "stripe" | "free"
+    paymentStatus      "pending" | "completed" | "failed" | "refunded"
+    transactionId      M-Pesa receipt number or Stripe PaymentIntent ID
+    mpesaPhone         Phone number used for M-Pesa (nullable)
+    checkoutRequestId  Daraja CheckoutRequestID (nullable)
+
+
+================================================================================
+  DATA MODELS (PostgreSQL + Prisma)
+================================================================================
+
+  --------------------
+  users
+  --------------------
+    id          UUID (PK)
+    name        VARCHAR
+    email       VARCHAR (UNIQUE)
+    password    VARCHAR
+    role        ENUM (attendee | organizer | admin)
+    avatar      VARCHAR
+    isActive    BOOLEAN
+    createdAt   TIMESTAMP
+    updatedAt   TIMESTAMP
+
+  --------------------
+  events
+  --------------------
+    id           UUID (PK)
+    organizerId  UUID (FK -> users.id)
+    title        VARCHAR
+    description  TEXT
+    category     VARCHAR
+    venue        VARCHAR
+    address      VARCHAR
+    city         VARCHAR
+    startDate    TIMESTAMP
+    endDate      TIMESTAMP
+    bannerImage  VARCHAR
+    status       ENUM (draft | published | cancelled | completed)
+    isFree       BOOLEAN
+    maxCapacity  INT
+    isFeatured   BOOLEAN
+    createdAt    TIMESTAMP
+    updatedAt    TIMESTAMP
+
+  --------------------
+  ticket_types
+  --------------------
+    id          UUID (PK)
+    eventId     UUID (FK -> events.id)
+    name        VARCHAR (e.g. General, VIP, Early Bird)
+    price       DECIMAL
+    quantity    INT
+    sold        INT
+    description VARCHAR
+
+  --------------------
+  bookings
+  --------------------
+    id                UUID (PK)
+    userId            UUID (FK -> users.id)
+    eventId           UUID (FK -> events.id)
+    ticketTypeId      UUID (FK -> ticket_types.id)
+    quantity          INT
+    totalPrice        DECIMAL
+    status            ENUM (pending_payment | confirmed | cancelled | refunded)
+    paymentMethod     ENUM (mpesa | stripe | free)
+    paymentStatus     ENUM (pending | completed | failed | refunded)
+    transactionId     VARCHAR
+    mpesaPhone        VARCHAR
+    checkoutRequestId VARCHAR
+    qrCode            VARCHAR
+    createdAt         TIMESTAMP
+    updatedAt         TIMESTAMP
+
+  --------------------
+  rsvps
+  --------------------
+    id        UUID (PK)
+    userId    UUID (FK -> users.id)
+    eventId   UUID (FK -> events.id)
+    status    ENUM (going | maybe | not_going)
+    createdAt TIMESTAMP
+    updatedAt TIMESTAMP
+
+  Relationships:
+    users    ||--o{ events        (organizes)
+    users    ||--o{ bookings      (purchases)
+    users    ||--o{ rsvps         (responds)
+    events   ||--o{ ticket_types  (has)
+    events   ||--o{ bookings      (sold_for)
+    events   ||--o{ rsvps         (receives)
+    ticket_types ||--o{ bookings  (purchased_as)
+
+  Prisma Schema Highlights:
+    - UUIDs as primary keys for security (no sequential IDs)
+    - Unique constraint on (userId, eventId) for RSVPs
+    - Decimal type for prices (avoid floating-point issues)
+    - Indexes on events.category, events.city, events.startDate
+    - Transactions for booking creation (atomic stock check + decrement + insert)
+
+
+================================================================================
+  API ENDPOINTS
+================================================================================
+
+  --------------------
+  Auth
+  --------------------
+  POST   /api/auth/register        public              Register (attendee/organizer)
+  POST   /api/auth/login           public              Login, returns JWT
+  POST   /api/auth/refresh         public              Refresh access token
+  GET    /api/auth/me              all                 Get current user profile
+  PUT    /api/auth/me              all                 Update profile
+
+  --------------------
+  Events
+  --------------------
+  GET    /api/events               public              List events (search/filter/paginate)
+  GET    /api/events/:id           public              Event details + ticket types
+  POST   /api/events               organizer           Create event
+  PUT    /api/events/:id           organizer (owner)   Update event
+  DELETE /api/events/:id           organizer/admin     Delete/cancel event
+  GET    /api/events/:id/attendees organizer/admin     List attendees
+
+  --------------------
+  Ticket Types
+  --------------------
+  POST   /api/events/:id/ticket-types            organizer (owner)  Add ticket type
+  PUT    /api/events/:id/ticket-types/:typeId     organizer (owner)  Update ticket type
+  DELETE /api/events/:id/ticket-types/:typeId     organizer (owner)  Remove ticket type
+
+  --------------------
+  Bookings
+  --------------------
+  POST   /api/bookings             attendee/organizer  Purchase tickets (M-Pesa/Stripe/free)
+  GET    /api/bookings             attendee/organizer  My bookings
+  GET    /api/bookings/:id         owner/admin         Booking details + QR code
+  PUT    /api/bookings/:id/cancel  owner               Cancel booking
+
+  --------------------
+  Payments
+  --------------------
+  POST   /api/payments/mpesa/callback     public (Safaricom)  M-Pesa STK Push callback
+  POST   /api/payments/stripe/webhook     public (Stripe)     Stripe webhook
+  GET    /api/payments/status/:bookingId  owner               Poll payment status
+
+  --------------------
+  RSVP
+  --------------------
+  POST   /api/events/:id/rsvp      attendee/organizer  RSVP to event
+  GET    /api/events/:id/rsvp      all                 Get RSVP status
+  PUT    /api/events/:id/rsvp      attendee/organizer  Update RSVP
+
+  --------------------
+  Organizer Dashboard
+  --------------------
+  GET    /api/dashboard/stats       organizer           Sales summary, revenue, attendees
+  GET    /api/dashboard/events      organizer           Organizer's events with stats
+
+  --------------------
+  Admin
+  --------------------
+  GET    /api/admin/users              admin   List all users (search/filter/paginate)
+  PUT    /api/admin/users/:id          admin   Update user (role, active status)
+  PUT    /api/admin/users/:id/suspend  admin   Suspend/unsuspend user
+  GET    /api/admin/events             admin   All events with moderation status
+  PUT    /api/admin/events/:id/feature admin   Feature/unfeature event
+  PUT    /api/admin/events/:id/status  admin   Approve/reject/cancel event
+  GET    /api/admin/stats              admin   Platform-wide analytics
+  GET    /api/admin/bookings           admin   All bookings with filters
+
+
+================================================================================
+  FRONTEND PAGES & COMPONENTS
+================================================================================
+
+  --------------------
+  Pages
+  --------------------
+  Page                  Route                              Role       Description
+  --------------------  ---------------------------------  ---------  --------------------------
+  Home                  /                                  public     Hero, featured events
+  Browse Events         /events                            public     Search, filter, grid
+  Event Details         /events/:id                        public     Details, tickets, RSVP
+  Checkout              /checkout                          auth       Payment method selection
+  M-Pesa Pending        /checkout/mpesa-pending             auth       "Enter PIN" waiting screen
+  Register              /register                          public     Sign up with role selection
+  Login                 /login                             public     Login form
+  My Tickets            /my-tickets                        auth       Attendee's bookings
+  Ticket Detail         /my-tickets/:id                    auth       Booking details + QR code
+  Organizer Dashboard   /dashboard                         organizer  Stats, charts, events
+  Create Event          /dashboard/create                  organizer  Multi-step creation
+  Edit Event            /dashboard/edit/:id                organizer  Edit event
+  Manage Attendees      /dashboard/events/:id/attendees    organizer  Attendee list
+  Admin Dashboard       /admin                             admin      Platform stats
+  Admin Users           /admin/users                       admin      User management
+  Admin Events          /admin/events                      admin      Event moderation
+  Profile               /profile                           auth       User profile settings
+
+  --------------------
+  Component Tree
+  --------------------
+  src/
+  +-- components/
+      +-- layout/
+      |   +-- Navbar.jsx              # Auth-aware, role-aware nav
+      |   +-- Footer.jsx
+      |   +-- DashboardLayout.jsx     # Sidebar layout for organizer
+      |   +-- AdminLayout.jsx         # Sidebar layout for admin
+      +-- events/
+      |   +-- EventCard.jsx
+      |   +-- EventGrid.jsx
+      |   +-- EventFilters.jsx
+      |   +-- TicketSelector.jsx
+      |   +-- RSVPButton.jsx
+      +-- booking/
+      |   +-- PaymentMethodSelector.jsx  # M-Pesa vs Card toggle
+      |   +-- MpesaCheckout.jsx          # Phone number input + STK push
+      |   +-- StripeCheckout.jsx         # Card form
+      |   +-- MpesaPendingScreen.jsx     # Polling/waiting for callback
+      |   +-- BookingCard.jsx
+      |   +-- QRTicket.jsx
+      +-- dashboard/
+      |   +-- StatsCards.jsx
+      |   +-- EventForm.jsx
+      |   +-- AttendeeTable.jsx
+      |   +-- SalesChart.jsx
+      +-- admin/
+      |   +-- UserTable.jsx
+      |   +-- EventModerationTable.jsx
+      |   +-- PlatformStats.jsx
+      +-- auth/
+      |   +-- LoginForm.jsx
+      |   +-- RegisterForm.jsx
+      |   +-- ProtectedRoute.jsx
+      +-- ui/
+          +-- Button.jsx
+          +-- Input.jsx
+          +-- Modal.jsx
+          +-- Spinner.jsx
+          +-- Toast.jsx
+          +-- Pagination.jsx
+
+
+================================================================================
+  PROJECT STRUCTURE
+================================================================================
+
+  myticket/
+  +-- docker-compose.yml              # All services
+  +-- docker-compose.prod.yml         # Production overrides
+  +-- .env.example                    # All environment variables
+  +-- .gitignore
+  +-- README.md
+  +-- IMPLEMENTATION_PLAN.txt         # This file
+  |
+  +-- client/                         # React frontend
+  |   +-- Dockerfile
+  |   +-- Dockerfile.prod
+  |   +-- nginx.conf                  # Production Nginx config
+  |   +-- public/
+  |   +-- src/
+  |   |   +-- api/
+  |   |   |   +-- axios.js
+  |   |   |   +-- auth.js
+  |   |   |   +-- events.js
+  |   |   |   +-- bookings.js
+  |   |   |   +-- payments.js
+  |   |   |   +-- admin.js
+  |   |   |   +-- dashboard.js
+  |   |   +-- components/             # (as outlined above)
+  |   |   +-- pages/
+  |   |   +-- store/
+  |   |   |   +-- authStore.js
+  |   |   |   +-- eventStore.js
+  |   |   |   +-- bookingStore.js
+  |   |   +-- hooks/
+  |   |   +-- utils/
+  |   |   +-- App.jsx
+  |   |   +-- main.jsx
+  |   |   +-- index.css
+  |   +-- tailwind.config.js
+  |   +-- vite.config.js
+  |   +-- package.json
+  |
+  +-- server/                         # Node.js backend
+  |   +-- Dockerfile
+  |   +-- Dockerfile.prod
+  |   +-- src/
+  |   |   +-- config/
+  |   |   |   +-- db.js               # Prisma client singleton
+  |   |   |   +-- env.js
+  |   |   +-- prisma/
+  |   |   |   +-- schema.prisma       # Database schema
+  |   |   |   +-- seed.js             # Seed data (admin user, categories)
+  |   |   +-- routes/
+  |   |   |   +-- auth.routes.js
+  |   |   |   +-- event.routes.js
+  |   |   |   +-- booking.routes.js
+  |   |   |   +-- rsvp.routes.js
+  |   |   |   +-- payment.routes.js
+  |   |   |   +-- dashboard.routes.js
+  |   |   |   +-- admin.routes.js
+  |   |   +-- controllers/
+  |   |   |   +-- auth.controller.js
+  |   |   |   +-- event.controller.js
+  |   |   |   +-- booking.controller.js
+  |   |   |   +-- rsvp.controller.js
+  |   |   |   +-- payment.controller.js
+  |   |   |   +-- dashboard.controller.js
+  |   |   |   +-- admin.controller.js
+  |   |   +-- services/
+  |   |   |   +-- payment/
+  |   |   |       +-- paymentService.js
+  |   |   |       +-- mpesa/
+  |   |   |       |   +-- daraja.js
+  |   |   |       |   +-- callback.js
+  |   |   |       |   +-- utils.js
+  |   |   |       +-- stripe/
+  |   |   |           +-- stripe.js
+  |   |   |           +-- webhook.js
+  |   |   +-- middleware/
+  |   |   |   +-- auth.js
+  |   |   |   +-- roleGuard.js
+  |   |   |   +-- validate.js
+  |   |   |   +-- upload.js
+  |   |   |   +-- errorHandler.js
+  |   |   +-- validators/
+  |   |   |   +-- auth.validator.js
+  |   |   |   +-- event.validator.js
+  |   |   |   +-- booking.validator.js
+  |   |   +-- utils/
+  |   |   |   +-- generateToken.js
+  |   |   |   +-- generateQR.js
+  |   |   |   +-- sendEmail.js
+  |   |   +-- app.js
+  |   +-- uploads/
+  |   +-- server.js
+  |   +-- package.json
+  |
+  +-- scripts/
+      +-- init-db.sh                  # Database initialization
+      +-- seed.sh                     # Run seed data
+
+
+================================================================================
+  IMPLEMENTATION PHASES
+================================================================================
+
+  ============================================================
+  Phase 1 — Docker & Project Scaffolding
+  ============================================================
+
+  [NEW] docker-compose.yml
+    - PostgreSQL 16 service with persistent volume, health check
+    - Redis 7 service with persistent volume
+    - server service with hot-reload (nodemon), volume mounts for code
+    - client service with Vite dev server, volume mounts for code
+    - Environment variables from .env file
+    - Shared network for inter-service communication
+
+  [NEW] docker-compose.prod.yml
+    - Multi-stage builds for smaller images
+    - Nginx serving React static build
+    - Node.js in production mode
+    - No volume mounts (baked-in code)
+
+  [NEW] .env.example
+    - Database: DATABASE_URL, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+    - Auth: JWT_SECRET, JWT_REFRESH_SECRET, JWT_EXPIRES_IN
+    - M-Pesa: MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET,
+              MPESA_BUSINESS_SHORTCODE, MPESA_PASSKEY,
+              MPESA_CALLBACK_URL, MPESA_ENV
+    - Stripe: STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET
+    - Redis: REDIS_URL
+    - Email: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS
+
+  [NEW] Server Dockerfile & setup
+    - Base image: node:20-alpine
+    - Install dependencies, run Prisma generate
+    - Expose port 5000
+
+  [NEW] Client Dockerfile & setup
+    - Dev: node:20-alpine with Vite dev server
+    - Prod: multi-stage with nginx:alpine serving built assets
+
+  ============================================================
+  Phase 2 — Backend Core (PostgreSQL + Prisma + Auth)
+  ============================================================
+
+  [NEW] Prisma schema (server/src/prisma/schema.prisma)
+    - All models as defined in the data models section
+    - UUID primary keys, enums, relations, indexes
+    - Unique constraint on (userId, eventId) for RSVPs
+
+  [NEW] Database seed (server/src/prisma/seed.js)
+    - Create default admin user
+    - Create event categories
+    - Sample events for development
+
+  [NEW] Auth system
+    - Register with role selection (attendee/organizer; admin via seed only)
+    - Login with JWT access token (15min) + refresh token (7d) via httpOnly cookie
+    - auth.js middleware — verify JWT, attach req.user
+    - roleGuard.js middleware — accept array of allowed roles
+
+  [NEW] Event CRUD + Ticket Types
+    - Prisma transactions for atomic operations
+    - Text search on title/description via PostgreSQL ILIKE
+    - Filter by category, city, date range, status
+    - Pagination with cursor-based or offset approach
+    - Image upload via Multer
+
+  [NEW] Booking system with capacity enforcement
+    - Atomic booking: Prisma transaction that checks
+      ticketType.sold + quantity <= ticketType.quantity AND
+      totalSold + quantity <= event.maxCapacity,
+      then updates sold count and creates booking — all in one transaction
+    - QR code generation with qrcode library
+
+  [NEW] RSVP system
+    - Upsert pattern (one RSVP per user per event)
+    - Only available for free events
+
+  ============================================================
+  Phase 3 — Payment Integration
+  ============================================================
+
+  [NEW] M-Pesa Daraja service (server/src/services/payment/mpesa/)
+    - daraja.js — OAuth token management (auto-refresh), STK Push initiation
+    - callback.js — Process Daraja callback, validate, update booking
+    - utils.js — Generate Lipa Na M-Pesa password, timestamp formatting
+    - BullMQ queue for reliable callback processing via Redis
+
+  [NEW] Stripe service (server/src/services/payment/stripe/)
+    - stripe.js — Create PaymentIntent, confirm payment
+    - webhook.js — Process Stripe webhook events
+
+  [NEW] Unified payment service (server/src/services/payment/paymentService.js)
+    - Factory pattern: initiatePayment(method, bookingData) dispatches to
+      M-Pesa or Stripe
+    - handleCallback(method, payload) for unified callback processing
+    - Idempotency: callbacks processed exactly once (check transactionId)
+
+  [NEW] Payment routes (server/src/routes/payment.routes.js)
+    - POST /api/payments/mpesa/callback  — Safaricom callback endpoint
+    - POST /api/payments/stripe/webhook  — Stripe webhook endpoint
+    - GET  /api/payments/status/:bookingId — Frontend polls during M-Pesa flow
+
+  ============================================================
+  Phase 4 — Frontend
+  ============================================================
+
+  [NEW] Layout, routing, auth pages
+    - React Router with role-based ProtectedRoute (supports allowedRoles prop)
+    - Responsive Navbar with role-aware navigation
+    - DashboardLayout for organizer, AdminLayout for admin
+    - Login, Register forms with Zod validation
+    - Zustand authStore with token refresh interceptor
+
+  [NEW] Event browsing & details
+    - Home page with hero, featured events, category cards
+    - Browse page with search bar, filters (category, city, date, free/paid),
+      paginated grid
+    - Event details with banner, info, TicketSelector or RSVPButton based on
+      isFree
+
+  [NEW] Checkout & payment UI
+    - PaymentMethodSelector — toggle between M-Pesa and Card
+    - MpesaCheckout — phone number input (with +254 prefix), initiates STK Push
+    - MpesaPendingScreen — animated waiting screen, polls
+      /api/payments/status/:bookingId every 3s
+    - StripeCheckout — Stripe Elements card form
+    - Success page with confetti, ticket details, QR code
+
+  [NEW] Organizer dashboard
+    - Stats cards (revenue, events, tickets sold, upcoming events)
+    - Event management table with status badges
+    - Multi-step event creation form (details -> ticket types -> preview -> publish)
+    - Attendee list with search and CSV export
+
+  [NEW] Admin panel
+    - Platform-wide statistics (users, events, revenue, bookings)
+    - User management table (search, filter by role, suspend/activate)
+    - Event moderation table (approve, reject, feature events)
+
+  ============================================================
+  Phase 5 — Polish & Quality
+  ============================================================
+
+  [NEW] Reusable UI components
+    - Button, Input, Modal, Spinner, Toast, Pagination
+    - Tailwind config with brand colors, fonts
+
+  [NEW] Security hardening
+    - Rate limiting on auth + payment routes (express-rate-limit backed by Redis)
+    - Input sanitization
+    - Helmet.js for security headers
+    - CORS restricted to frontend origin
+    - M-Pesa callback IP whitelist (Safaricom IPs)
+
+  [NEW] Error handling & UX
+    - Global error boundary
+    - Loading skeletons
+    - Toast notifications (react-hot-toast)
+    - Empty states
+
+
+================================================================================
+  VERIFICATION PLAN
+================================================================================
+
+  --------------------
+  Automated Tests
+  --------------------
+
+  # Run all services
+  docker compose up -d
+
+  # Run Prisma migrations
+  docker compose exec server npx prisma migrate dev
+
+  # Seed database
+  docker compose exec server npx prisma db seed
+
+  # Backend tests
+  docker compose exec server npm test
+
+  --------------------
+  Manual Verification
+  --------------------
+
+  - Auth flow: Register as each role -> login -> verify role-based access
+  - Organizer flow: Create event -> add ticket types -> publish -> view on browse
+  - M-Pesa flow: Select tickets -> choose M-Pesa -> enter phone -> verify STK
+                  Push -> confirm booking (sandbox)
+  - Card flow: Select tickets -> choose Card -> enter test card -> confirm booking
+  - Free event flow: Browse free event -> RSVP -> verify status
+  - Capacity: Attempt to book more tickets than available -> verify rejection
+  - Admin flow: Login as admin -> feature event -> suspend user -> verify effects
+  - QR code: View booking -> verify QR code renders and contains booking ID
+
+  --------------------
+  Build Verification
+  --------------------
+
+  # Full stack build
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+
+  # Verify production builds run
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+
+
+================================================================================
+  END OF IMPLEMENTATION PLAN
+================================================================================
+

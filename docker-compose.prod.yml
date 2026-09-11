@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  db:
+    ports: []
+    expose:
+      - "5432"
+
+  redis:
+    ports: []
+    expose:
+      - "6379"
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.prod
+    volumes: []
+    environment:
+      - NODE_ENV=production
+    command: npm start
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile.prod
+    volumes: []
