@@ -15,19 +15,17 @@ const router = express.Router();
 router.get('/', getEvents);
 router.get('/:id', getEvent);
 
-// Protected routes (Organizer & Admin)
-router.use(auth);
-router.use(roleGuard('ORGANIZER', 'ADMIN'));
+const protectedRoutes = [auth, roleGuard('ORGANIZER', 'ADMIN')];
 
-router.post('/', upload.single('bannerImage'), validate(createEventSchema), createEvent);
-router.put('/:id', upload.single('bannerImage'), validate(updateEventSchema), updateEvent);
-router.delete('/:id', deleteEvent);
+router.post('/', ...protectedRoutes, upload.single('bannerImage'), validate(createEventSchema), createEvent);
+router.put('/:id', ...protectedRoutes, upload.single('bannerImage'), validate(updateEventSchema), updateEvent);
+router.delete('/:id', ...protectedRoutes, deleteEvent);
 
-router.get('/:id/attendees', getAttendees);
+router.get('/:id/attendees', ...protectedRoutes, getAttendees);
 
 // Ticket Type routes
-router.post('/:id/tickets', validate(ticketTypeSchema), addTicketType);
-router.put('/:eventId/tickets/:ticketId', validate(ticketTypeSchema), updateTicketType);
-router.delete('/:eventId/tickets/:ticketId', deleteTicketType);
+router.post('/:id/tickets', ...protectedRoutes, validate(ticketTypeSchema), addTicketType);
+router.put('/:eventId/tickets/:ticketId', ...protectedRoutes, validate(ticketTypeSchema), updateTicketType);
+router.delete('/:eventId/tickets/:ticketId', ...protectedRoutes, deleteTicketType);
 
 export default router;
