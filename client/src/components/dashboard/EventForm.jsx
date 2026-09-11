@@ -50,11 +50,15 @@ const EventForm = ({ initialData, onSubmit, isLoading }) => {
       if (!formData.maxCapacity || Number(formData.maxCapacity) < 1)
         nextErrors.maxCapacity = 'Capacity must be at least 1.';
     }
-    if (step === 1 && !formData.isFree) {
+    if (step === 1) {
       if (!formData.ticketTypes.length) nextErrors.ticketTypes = 'Add at least one ticket type.';
       formData.ticketTypes.forEach((ticket, index) => {
-        if (!ticket.name.trim() || ticket.price === '' || Number(ticket.price) < 0 || !ticket.quantity || Number(ticket.quantity) < 1)
-          nextErrors[`ticket-${index}`] = 'Add a valid name, price, and quantity.';
+        if (!ticket.name.trim() || !ticket.quantity || Number(ticket.quantity) < 1) {
+          nextErrors[`ticket-${index}`] = 'Add a valid name and quantity.';
+        }
+        if (!formData.isFree && (ticket.price === '' || Number(ticket.price) < 0)) {
+          nextErrors[`ticket-${index}`] = 'Add a valid price.';
+        }
       });
     }
     setErrors(nextErrors);
@@ -69,9 +73,11 @@ const EventForm = ({ initialData, onSubmit, isLoading }) => {
       ...formData,
       status: publish ? 'PUBLISHED' : 'DRAFT',
       maxCapacity: Number(formData.maxCapacity),
-      ticketTypes: formData.isFree
-        ? []
-        : formData.ticketTypes.map((t) => ({ ...t, price: Number(t.price), quantity: Number(t.quantity) }))
+      ticketTypes: formData.ticketTypes.map((t) => ({ 
+        ...t, 
+        price: formData.isFree ? 0 : Number(t.price), 
+        quantity: Number(t.quantity) 
+      }))
     });
   };
 
@@ -223,48 +229,48 @@ const EventForm = ({ initialData, onSubmit, isLoading }) => {
               <h2 className="display-font text-2xl font-bold text-ink">Set your ticket types and capacity.</h2>
             </div>
 
-            {formData.isFree ? (
-              <div className="flex items-start gap-3 rounded-2xl bg-mint-50 border border-mint-200 p-5">
-                <IoInformationCircleOutline className="w-5 h-5 text-mint-700 flex-shrink-0 mt-0.5" />
-                <p className="text-mint-700 text-sm font-medium">This is a free event. Guests will RSVP without a payment step.</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {formData.ticketTypes.map((ticket, index) => (
-                  <div key={index} className="relative rounded-2xl border border-ink/10 bg-cream/50 p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="md:col-span-2 flex items-center justify-between">
-                      <span className="text-sm font-bold text-ink">Ticket type {index + 1}</span>
-                      {formData.ticketTypes.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label="Remove ticket type"
-                          onClick={() => setFormData((c) => ({ ...c, ticketTypes: c.ticketTypes.filter((_, i) => i !== index) }))}
-                          className="text-slate-400 hover:text-coral-600 transition-colors p-1"
-                        >
-                          <IoTrashOutline className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                    <Input label="Ticket name" value={ticket.name} onChange={(e) => handleTicketTypeChange(index, 'name', e.target.value)} placeholder="e.g. VIP, Early Bird" />
-                    <Input label="Price (KES)" type="number" min="0" value={ticket.price} onChange={(e) => handleTicketTypeChange(index, 'price', e.target.value)} />
-                    <Input label="Quantity available" type="number" min="1" value={ticket.quantity} onChange={(e) => handleTicketTypeChange(index, 'quantity', e.target.value)} />
-                    <Input label="Short description (optional)" value={ticket.description} onChange={(e) => handleTicketTypeChange(index, 'description', e.target.value)} />
-                    {errors[`ticket-${index}`] && (
-                      <p className="md:col-span-2 text-sm text-coral-600 font-medium">{errors[`ticket-${index}`]}</p>
+            <div className="space-y-4">
+              {formData.ticketTypes.map((ticket, index) => (
+                <div key={index} className="relative rounded-2xl border border-ink/10 bg-cream/50 p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2 flex items-center justify-between">
+                    <span className="text-sm font-bold text-ink">Ticket type {index + 1}</span>
+                    {formData.ticketTypes.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label="Remove ticket type"
+                        onClick={() => setFormData((c) => ({ ...c, ticketTypes: c.ticketTypes.filter((_, i) => i !== index) }))}
+                        className="text-slate-400 hover:text-coral-600 transition-colors p-1"
+                      >
+                        <IoTrashOutline className="w-4 h-4" />
+                      </button>
                     )}
                   </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setFormData((c) => ({ ...c, ticketTypes: [...c.ticketTypes, emptyTicket()] }))}
-                >
-                  <IoAdd className="mr-1" /> Add ticket type
-                </Button>
-                {errors.ticketTypes && <p className="text-sm text-coral-600">{errors.ticketTypes}</p>}
-              </div>
-            )}
+                  <Input label="Ticket name" value={ticket.name} onChange={(e) => handleTicketTypeChange(index, 'name', e.target.value)} placeholder="e.g. VIP, Early Bird" />
+                  <Input 
+                    label="Price (KES)" 
+                    type="number" 
+                    min="0" 
+                    value={formData.isFree ? '0' : ticket.price} 
+                    onChange={(e) => handleTicketTypeChange(index, 'price', e.target.value)} 
+                    disabled={formData.isFree}
+                  />
+                  <Input label="Quantity available" type="number" min="1" value={ticket.quantity} onChange={(e) => handleTicketTypeChange(index, 'quantity', e.target.value)} />
+                  <Input label="Short description (optional)" value={ticket.description} onChange={(e) => handleTicketTypeChange(index, 'description', e.target.value)} />
+                  {errors[`ticket-${index}`] && (
+                    <p className="md:col-span-2 text-sm text-coral-600 font-medium">{errors[`ticket-${index}`]}</p>
+                  )}
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setFormData((c) => ({ ...c, ticketTypes: [...c.ticketTypes, emptyTicket()] }))}
+              >
+                <IoAdd className="mr-1" /> Add ticket type
+              </Button>
+              {errors.ticketTypes && <p className="text-sm text-coral-600">{errors.ticketTypes}</p>}
+            </div>
           </>
         )}
 

@@ -4,10 +4,8 @@ import { IoLocationOutline, IoCalendarOutline, IoShareSocialOutline, IoArrowBack
 import useEventStore from '../store/eventStore';
 import useAuthStore from '../store/authStore';
 import TicketSelector from '../components/events/TicketSelector';
-import RSVPButton from '../components/events/RSVPButton';
 import Spinner from '../components/ui/Spinner';
 import { formatDate } from '../utils/formatters';
-import { getMyRsvp, saveRsvp } from '../api/events';
 import { getErrorMessage } from '../utils/errors';
 import { toast } from '../utils/toast';
 
@@ -17,16 +15,8 @@ const EventDetails = () => {
   const { currentEvent, fetchEvent, clearCurrentEvent, isLoading } = useEventStore();
   const { isAuthenticated } = useAuthStore();
 
-  const [rsvpStatus, setRsvpStatus] = useState('NOT_GOING');
-  const [rsvpLoading, setRsvpLoading] = useState(false);
-
   useEffect(() => {
     fetchEvent(id);
-    if (isAuthenticated) {
-      getMyRsvp(id).then((response) => {
-        if (response.data?.status) setRsvpStatus(response.data.status);
-      }).catch(() => {});
-    }
     return () => clearCurrentEvent();
   }, [id, fetchEvent, clearCurrentEvent, isAuthenticated]);
 
@@ -42,21 +32,7 @@ const EventDetails = () => {
     navigate('/checkout', { state: { event: currentEvent, selectedTickets } });
   };
 
-  const handleRsvp = async (status) => {
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: { pathname: `/events/${id}` } } });
-      return;
-    }
-    setRsvpLoading(true);
-    saveRsvp(id, status).then(() => {
-      setRsvpStatus(status);
-      setRsvpLoading(false);
-      toast.success('RSVP updated.');
-    }).catch((error) => {
-      setRsvpLoading(false);
-      toast.error(getErrorMessage(error, 'Could not update your RSVP.'));
-    });
-  };
+
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -174,20 +150,10 @@ const EventDetails = () => {
           {/* Sidebar */}
           <div className="lg:col-span-1">
             <div className="sticky top-24 animate-slide-in-right">
-              {currentEvent.isFree ? (
-                <RSVPButton
-                  eventId={currentEvent.id}
-                  currentStatus={rsvpStatus}
-                  rsvpCount={currentEvent._count?.rsvps || 0}
-                  onRsvp={handleRsvp}
-                  isLoading={rsvpLoading}
-                />
-              ) : (
-                <TicketSelector
-                  ticketTypes={currentEvent.ticketTypes || []}
-                  onBook={handleBook}
-                />
-              )}
+              <TicketSelector
+                ticketTypes={currentEvent.ticketTypes || []}
+                onBook={handleBook}
+              />
             </div>
           </div>
         </div>

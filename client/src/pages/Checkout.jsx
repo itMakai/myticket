@@ -6,7 +6,10 @@ import StripeCheckout from '../components/booking/StripeCheckout';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements } from '@stripe/react-stripe-js';
 import { formatCurrency } from '../utils/formatters';
-import { IoShieldCheckmarkOutline, IoLockClosedOutline, IoArrowBack } from 'react-icons/io5';
+import { IoShieldCheckmarkOutline, IoLockClosedOutline, IoArrowBack, IoTicketOutline } from 'react-icons/io5';
+import Button from '../components/ui/Button';
+import useBookingStore from '../store/bookingStore';
+import { toast } from '../utils/toast';
 
 const stripePromise = loadStripe('pk_test_placeholder_key');
 
@@ -24,12 +27,27 @@ const Checkout = () => {
     return null;
   }
 
+  const { createBooking, isLoading } = useBookingStore();
+
   const totalAmount = selectedTickets.reduce((sum, item) => sum + (item.quantity * item.type.price), 0);
 
   const bookingData = {
     eventId: event.id,
     ticketTypeId: selectedTickets[0].ticketTypeId,
     quantity: selectedTickets[0].quantity
+  };
+
+  const handleFreeCheckout = async () => {
+    try {
+      const response = await createBooking({
+        ...bookingData,
+        paymentMethod: 'FREE'
+      });
+      toast.success('Ticket secured successfully!');
+      navigate(`/my-tickets/${response.id}`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to secure ticket');
+    }
   };
 
   return (
@@ -65,27 +83,48 @@ const Checkout = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Payment */}
+        {/* Payment / Checkout Action */}
         <div className="lg:col-span-2 space-y-6 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-          <PaymentMethodSelector selected={paymentMethod} onSelect={setPaymentMethod} />
+          {totalAmount === 0 ? (
+            <div className="bg-white p-8 rounded-3xl border border-ink/8 shadow-sm text-center">
+              <div className="w-16 h-16 bg-mint-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <IoTicketOutline className="w-8 h-8 text-mint-700" />
+              </div>
+              <h3 className="display-font text-2xl font-bold text-ink mb-2">Free Admission</h3>
+              <p className="text-slate-500 mb-8 max-w-md mx-auto">No payment is required for this ticket. Secure your spot now to receive your digital gate pass.</p>
+              
+              <Button 
+                onClick={handleFreeCheckout} 
+                isLoading={isLoading} 
+                className="w-full sm:w-auto min-w-[200px]"
+                size="lg"
+              >
+                Get Free Ticket
+              </Button>
+            </div>
+          ) : (
+            <>
+              <PaymentMethodSelector selected={paymentMethod} onSelect={setPaymentMethod} />
 
-          {paymentMethod === 'MPESA' && (
-            <MpesaCheckout bookingData={bookingData} amount={totalAmount} />
+              {paymentMethod === 'MPESA' && (
+                <MpesaCheckout bookingData={bookingData} amount={totalAmount} />
+              )}
+
+              {paymentMethod === 'STRIPE' && (
+                <Elements stripe={stripePromise}>
+                  <StripeCheckout bookingData={bookingData} amount={totalAmount} />
+                </Elements>
+              )}
+
+              {/* Security note */}
+              <div className="flex items-center gap-3 px-4 py-3 bg-mint-50 rounded-xl border border-mint-100">
+                <IoLockClosedOutline className="w-4 h-4 text-mint-700 flex-shrink-0" />
+                <p className="text-xs text-mint-700 font-medium">
+                  Your payment is encrypted and secure. We never store your payment details.
+                </p>
+              </div>
+            </>
           )}
-
-          {paymentMethod === 'STRIPE' && (
-            <Elements stripe={stripePromise}>
-              <StripeCheckout bookingData={bookingData} amount={totalAmount} />
-            </Elements>
-          )}
-
-          {/* Security note */}
-          <div className="flex items-center gap-3 px-4 py-3 bg-mint-50 rounded-xl border border-mint-100">
-            <IoLockClosedOutline className="w-4 h-4 text-mint-700 flex-shrink-0" />
-            <p className="text-xs text-mint-700 font-medium">
-              Your payment is encrypted and secure. We never store your payment details.
-            </p>
-          </div>
         </div>
 
         {/* Order summary */}
