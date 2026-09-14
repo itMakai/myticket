@@ -238,3 +238,103 @@ export const verifyBooking = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Guest checkout — no login required.
+ * Finds or creates a user by email, then creates a booking on their behalf.
+ */
+export const guestCreateBooking = async (req, res, next) => {
+  try {
+    const { guestName, guestEmail, guestPhone, eventId, ticketTypeId, quantity, paymentMethod, mpesaPhone } = req.body;
+
+    // Find or create a guest user account by email
+    let user = await prisma.user.findUnique({ where: { email: guestEmail } });
+
+    if (!user) {
+      // Create a lightweight guest account (no password needed — they access via verify link/email)
+      const crypto = await import('crypto');
+      const randomPassword = crypto.randomBytes(16).toString('hex');
+      const bcrypt = await import('bcryptjs');
+      const hashedPassword = await bcrypt.hash(randomPassword, 10);
+
+      user = await prisma.user.create({
+        data: {
+          name: guestName,
+          email: guestEmail,
+          phone: guestPhone,
+          password: hashedPassword,
+          role: 'ATTENDEE',
+          isActive: true,
+        }
+      });
+    }
+
+    // Now create booking using the resolved userId — reuse core booking logic
+    const result = await prisma.$transaction(async (tx) => {
+      const event = await tx.event.findUnique({ where: { id: eventId } });
+      if (!event || event.status !== 'PUBLISHED') throw new Error('Event not available');
+
+      const ticketType = await tx.ticketType.findUnique({ where: { id: ticketTypeId } });
+      if (!ticketType || ticketType.eventId !== eventId) throw new Error('Invalid ticket type');
+      if (ticketType.sold + quantity > ticketType.quantity) throw new Error('Not enough tickets available');
+
+      const totalEventBookings = await tx.booking.aggregate({
+        where: { eventId, status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } },
+        _sum: { quantity: true }
+      });
+      const currentTotal = totalEventBookings._sum.quantity || 0;
+      if (currentTotal + quantity > event.maxCapacity) throw new Error('Event is at maximum capacity');
+
+      const totalPrice = Number(ticketType.price) * quantity;
+
+      let status = 'PENDING_PAYMENT';
+      let paymentStatus = 'PENDING';
+      if (paymentMethod === 'FREE' && Number(ticketType.price) === 0) {
+        status = 'CONFIRMED';
+        paymentStatus = 'COMPLETED';
+      } else if (paymentMethod === 'FREE' && Number(ticketType.price) > 0) {
+        throw new Error('Payment required for this ticket');
+      }
+
+      await tx.ticketType.update({ where: { id: ticketTypeId }, data: { sold: { increment: quantity } } });
+
+      const booking = await tx.booking.create({
+        data: {
+          userId: user.id,
+          eventId,
+          ticketTypeId,
+          quantity,
+          totalPrice,
+          paymentMethod,
+          status,
+          paymentStatus,
+          mpesaPhone: mpesaPhone || null,
+        }
+      });
+
+      const qrCode = await generateQR({ bookingId: booking.id });
+      const updatedBooking = await tx.booking.update({ where: { id: booking.id }, data: { qrCode } });
+
+      return updatedBooking;
+    });
+
+    // Handle payment initiation if paid
+    if (result.status === 'PENDING_PAYMENT') {
+      try {
+        const paymentResult = await initiatePayment(paymentMethod, result);
+        if (paymentMethod === 'MPESA') {
+          await prisma.booking.update({ where: { id: result.id }, data: { checkoutRequestId: paymentResult.checkoutRequestId } });
+        }
+        return res.status(201).json({ booking: result, payment: paymentResult, guestEmail, isGuest: true });
+      } catch (err) {
+        await prisma.ticketType.update({ where: { id: result.ticketTypeId }, data: { sold: { decrement: result.quantity } } });
+        await prisma.booking.update({ where: { id: result.id }, data: { status: 'CANCELLED', paymentStatus: 'FAILED' } });
+        throw err;
+      }
+    }
+
+    res.status(201).json({ booking: result, guestEmail, isGuest: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};

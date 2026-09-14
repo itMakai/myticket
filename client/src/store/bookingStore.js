@@ -42,6 +42,18 @@ const useBookingStore = create((set) => ({
     }
   },
 
+  guestCreateBooking: async (data) => {
+    set({ isLoading: true });
+    try {
+      const response = await bookingsApi.createGuestBooking(data);
+      set({ isLoading: false });
+      return response.data;
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
+    }
+  },
+
   cancelBooking: async (id) => {
     set({ isLoading: true });
     try {

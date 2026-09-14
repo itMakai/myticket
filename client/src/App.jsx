@@ -63,14 +63,17 @@ export default function App() {
           {/* Public ticket verification — no login needed */}
           <Route path="verify/:id" element={<VerifyTicket />} />
 
+          {/* Guest-accessible: checkout flow (auth check is handled inside the page) */}
+          <Route path="checkout" element={<Checkout />} />
+          <Route path="checkout/mpesa-pending" element={<MpesaPending />} />
+
           {/* Authenticated-only routes (any role: attendee, organizer, admin) */}
           <Route element={<ProtectedRoute />}>
-            <Route path="checkout" element={<Checkout />} />
-            <Route path="checkout/mpesa-pending" element={<MpesaPending />} />
             <Route path="my-tickets" element={<MyTickets />} />
             <Route path="my-tickets/:id" element={<TicketDetail />} />
             <Route path="profile" element={<Profile />} />
           </Route>
+
         </Route>
 
         {/* Organizer dashboard (role-protected) */}
