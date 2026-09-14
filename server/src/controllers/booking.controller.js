@@ -208,3 +208,33 @@ export const cancelBooking = async (req, res, next) => {
     res.status(400).json({ message: error.message });
   }
 };
+
+export const verifyBooking = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: {
+        event: { select: { title: true, startDate: true, endDate: true, venue: true, city: true, bannerImage: true } },
+        ticketType: { select: { name: true } },
+        user: { select: { name: true, email: true } }
+      }
+    });
+
+    if (!booking) return res.status(404).json({ message: 'Ticket not found' });
+
+    res.json({
+      id: booking.id,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      quantity: booking.quantity,
+      holderName: booking.user.name,
+      holderEmail: booking.user.email,
+      ticketType: booking.ticketType.name,
+      event: booking.event,
+      createdAt: booking.createdAt,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

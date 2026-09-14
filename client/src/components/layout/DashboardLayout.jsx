@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { IoGridOutline, IoAddCircleOutline, IoListOutline, IoMenu, IoClose, IoChevronForward } from 'react-icons/io5';
+import { IoGridOutline, IoAddCircleOutline, IoListOutline, IoMenu, IoClose, IoChevronForward, IoCompassOutline } from 'react-icons/io5';
 import Navbar from './Navbar';
 
 const DashboardLayout = () => {
@@ -11,6 +11,7 @@ const DashboardLayout = () => {
     { name: 'Overview', path: '/dashboard', icon: IoGridOutline, end: true },
     { name: 'Create Event', path: '/dashboard/create', icon: IoAddCircleOutline },
     { name: 'My Events', path: '/dashboard/events', icon: IoListOutline },
+    { name: 'Browse Events', path: '/events', icon: IoCompassOutline, external: true },
   ];
 
   return (

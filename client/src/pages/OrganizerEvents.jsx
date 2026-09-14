@@ -4,7 +4,7 @@ import { getOrganizerEvents } from '../api/dashboard';
 import { deleteEvent } from '../api/events';
 import { formatDate } from '../utils/formatters';
 import { toast } from '../utils/toast';
-import { IoAddCircleOutline, IoCalendarOutline, IoLocationOutline, IoPeopleOutline, IoSettingsOutline, IoTrashOutline } from 'react-icons/io5';
+import { IoAddCircleOutline, IoCalendarOutline, IoLocationOutline, IoPeopleOutline, IoSettingsOutline, IoTrashOutline, IoLinkOutline } from 'react-icons/io5';
 import Button from '../components/ui/Button';
 
 const STATUS_STYLES = {
@@ -137,6 +137,16 @@ const OrganizerEvents = () => {
                       </td>
                       <td className="p-5">
                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(`${window.location.origin}/events/${event.id}`);
+                              toast.success('Shareable link copied!');
+                            }}
+                            className="p-2 text-slate-400 hover:text-[#48558d] hover:bg-[#e4e8f8] rounded-lg transition-colors"
+                            title="Copy shareable link"
+                          >
+                            <IoLinkOutline className="w-5 h-5" />
+                          </button>
                           <Link to={`/dashboard/events/${event.id}/attendees`} className="p-2 text-slate-400 hover:text-mint-600 hover:bg-mint-50 rounded-lg transition-colors" title="Manage Attendees">
                             <IoPeopleOutline className="w-5 h-5" />
                           </Link>

@@ -114,7 +114,7 @@ const QRTicket = ({ booking }) => {
           <div className="flex flex-col items-center bg-white border-2 border-ink/8 rounded-2xl p-5 mb-4">
             <QRCodeSVG
               id="qr-code-svg"
-              value={id}
+              value={`${window.location.origin}/verify/${id}`}
               size={160}
               level="H"
               includeMargin={false}

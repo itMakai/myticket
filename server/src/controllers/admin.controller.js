@@ -184,3 +184,39 @@ export const getBookings = async (req, res, next) => {
     next(error);
   }
 };
+
+export const deleteEvent = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const event = await prisma.event.findUnique({ where: { id } });
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    // Delete related records first
+    await prisma.booking.deleteMany({ where: { eventId: id } });
+    await prisma.ticketType.deleteMany({ where: { eventId: id } });
+    await prisma.rsvp.deleteMany({ where: { eventId: id } });
+    await prisma.event.delete({ where: { id } });
+
+    res.json({ message: 'Event deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteUser = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (req.user.id === id) return res.status(400).json({ message: 'Cannot delete your own account' });
+
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    await prisma.booking.deleteMany({ where: { userId: id } });
+    await prisma.user.delete({ where: { id } });
+
+    res.json({ message: 'User deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+

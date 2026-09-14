@@ -63,21 +63,24 @@ export const getEvent = async (req, res, next) => {
 
 export const createEvent = async (req, res, next) => {
   try {
-    const { ticketTypes = [], ...eventData } = req.body;
+    const { ticketTypes = [], organizerId: bodyOrganizerId, ...eventData } = req.body;
     if (req.file) eventData.bannerImage = `/uploads/${req.file.filename}`;
 
     eventData.maxCapacity = parseInt(eventData.maxCapacity, 10);
     eventData.isFree = eventData.isFree === 'true' || eventData.isFree === true;
     eventData.status = eventData.status || 'DRAFT';
 
+    // Admin can assign event to a different organizer
+    const organizerId = (req.user.role === 'ADMIN' && bodyOrganizerId) ? bodyOrganizerId : req.user.id;
+
     const event = await prisma.event.create({
       data: {
         ...eventData,
-        organizerId: req.user.id,
-        ticketTypes: eventData.isFree ? undefined : {
+        organizerId,
+        ticketTypes: {
           create: ticketTypes.map(ticket => ({
             name: ticket.name,
-            price: Number(ticket.price),
+            price: Number(ticket.price) || 0,
             quantity: parseInt(ticket.quantity, 10),
             description: ticket.description || null
           }))
@@ -90,6 +93,7 @@ export const createEvent = async (req, res, next) => {
     next(error);
   }
 };
+
 
 export const updateEvent = async (req, res, next) => {
   try {

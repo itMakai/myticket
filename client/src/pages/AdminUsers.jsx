@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import UserTable from '../components/admin/UserTable';
-import { getUsers, updateUser, suspendUser } from '../api/admin';
+import { getUsers, updateUser, suspendUser, deleteAdminUser } from '../api/admin';
 import { toast } from '../utils/toast';
 
 const AdminUsers = () => {
@@ -10,7 +10,6 @@ const AdminUsers = () => {
   const fetchUsers = async () => {
     try {
       const response = await getUsers();
-      setUsers(response.data.users || []);
       setUsers(response.data.data || []);
     } catch (error) {
       toast.error('Failed to load users');
@@ -43,14 +42,30 @@ const AdminUsers = () => {
     }
   };
 
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this user? This cannot be undone.')) return;
+    try {
+      await deleteAdminUser(id);
+      toast.success('User deleted');
+      setUsers(users.filter(u => u.id !== id));
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to delete user');
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <div><p className="eyebrow text-coral-600 mb-2">People in the ecosystem</p><h1 className="display-font text-3xl font-bold text-ink">Manage users</h1><p className="text-slate-500 mt-2">Keep the community healthy and moving.</p></div>
-      <UserTable 
-        users={users} 
-        onSuspend={handleSuspend} 
-        onChangeRole={handleChangeRole} 
-        isLoading={isLoading} 
+    <div className="space-y-6 animate-fade-in-up">
+      <div>
+        <p className="eyebrow text-coral-600 mb-2">People in the ecosystem</p>
+        <h1 className="display-font text-3xl font-bold text-ink">Manage users</h1>
+        <p className="text-slate-500 mt-2">Keep the community healthy and moving.</p>
+      </div>
+      <UserTable
+        users={users}
+        onSuspend={handleSuspend}
+        onChangeRole={handleChangeRole}
+        onDelete={handleDelete}
+        isLoading={isLoading}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
-import { IoGridOutline, IoPeopleOutline, IoTicketOutline, IoMenu, IoClose, IoChevronForward, IoShieldCheckmarkOutline } from 'react-icons/io5';
+import { IoGridOutline, IoPeopleOutline, IoTicketOutline, IoMenu, IoClose, IoChevronForward, IoShieldCheckmarkOutline, IoAddCircleOutline, IoCompassOutline } from 'react-icons/io5';
 import Navbar from './Navbar';
 
 const AdminLayout = () => {
@@ -10,6 +10,8 @@ const AdminLayout = () => {
     { name: 'Overview', path: '/admin', icon: IoGridOutline, end: true },
     { name: 'Users', path: '/admin/users', icon: IoPeopleOutline },
     { name: 'Events', path: '/admin/events', icon: IoTicketOutline },
+    { name: 'Create Event', path: '/admin/events/create', icon: IoAddCircleOutline },
+    { name: 'Browse Events', path: '/events', icon: IoCompassOutline },
   ];
 
   return (

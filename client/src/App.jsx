@@ -15,6 +15,7 @@ import MpesaPending from './pages/MpesaPending';
 import MyTickets from './pages/MyTickets';
 import TicketDetail from './pages/TicketDetail';
 import Profile from './pages/Profile';
+import VerifyTicket from './pages/VerifyTicket';
 import Dashboard from './pages/Dashboard';
 import CreateEvent from './pages/CreateEvent';
 import EditEvent from './pages/EditEvent';
@@ -23,6 +24,7 @@ import ManageAttendees from './pages/ManageAttendees';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminUsers from './pages/AdminUsers';
 import AdminEvents from './pages/AdminEvents';
+import AdminCreateEvent from './pages/AdminCreateEvent';
 import NotFound from './pages/NotFound';
 import Unauthorized from './pages/Unauthorized';
 import ErrorBoundary from './components/ui/ErrorBoundary';
@@ -58,8 +60,10 @@ export default function App() {
           <Route path="login" element={<Login />} />
           <Route path="register" element={<Register />} />
           <Route path="unauthorized" element={<Unauthorized />} />
+          {/* Public ticket verification — no login needed */}
+          <Route path="verify/:id" element={<VerifyTicket />} />
 
-          {/* Authenticated-only routes (any role) */}
+          {/* Authenticated-only routes (any role: attendee, organizer, admin) */}
           <Route element={<ProtectedRoute />}>
             <Route path="checkout" element={<Checkout />} />
             <Route path="checkout/mpesa-pending" element={<MpesaPending />} />
@@ -97,6 +101,9 @@ export default function App() {
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="events" element={<AdminEvents />} />
+          <Route path="events/create" element={<AdminCreateEvent />} />
+          {/* Admin can also edit events via the organizer's edit page */}
+          <Route path="events/edit/:id" element={<EditEvent />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />
