@@ -39,7 +39,10 @@ api.interceptors.response.use(
       || requestUrl.includes('/auth/register')
       || requestUrl.includes('/auth/refresh');
 
-    if (error.response?.status === 401 && originalRequest && !skipAuth && !isAuthRequest && !originalRequest._retry) {
+    // Only attempt token refresh when the user actually has a token stored
+    const hasToken = !!useAuthStore.getState().token;
+
+    if (error.response?.status === 401 && originalRequest && !skipAuth && !isAuthRequest && !originalRequest._retry && hasToken) {
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
@@ -64,5 +67,6 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
 
 export default api;

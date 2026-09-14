@@ -18,17 +18,14 @@ const EventDetails = () => {
   useEffect(() => {
     fetchEvent(id);
     return () => clearCurrentEvent();
-  }, [id, fetchEvent, clearCurrentEvent, isAuthenticated]);
+  }, [id]);
 
   if (isLoading || !currentEvent) {
     return <Spinner fullPage label="Loading event..." />;
   }
 
   const handleBook = (selectedTickets) => {
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: { pathname: `/events/${id}` } } });
-      return;
-    }
+    // All users (including guests) can proceed to checkout directly
     navigate('/checkout', { state: { event: currentEvent, selectedTickets } });
   };
 
